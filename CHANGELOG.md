@@ -6,6 +6,12 @@ What each release fixes, adds, improves or removes.
 
 **Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)
 
+The speed-ups let the game run at about 21-29 fps (from about 16-21) without
+overclocking: handheld, 1280x720, CPU 1020 MHz, GPU 460.8 MHz, memory 1600 MHz.
+Measured on one Switch with a nearly identical build.
+
+- Experimental, not tested in every layer: tested in the Lagoon Layer, currently
+  being tested in the Canyon Layer.
 - Nine speed-ups, on by default ([what they do](docs/bananza-speedups.md)).
 - The app makes the faster shaders from your own game. This took about 9 minutes
   on a fast PC and takes longer on slower ones.

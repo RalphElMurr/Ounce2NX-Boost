@@ -1,11 +1,18 @@
 # Ounce2NX-Boost
 
+**The speed-ups let Donkey Kong Bananza run at about 21-29 fps (from about
+16-21) without overclocking:** handheld, 1280x720, CPU 1020 MHz, GPU 460.8 MHz,
+memory 1600 MHz.
+
 This is [Ounce2NX](https://github.com/traumzip/Ounce2NX) 0.1.7.1 by traumzip,
 plus nine speed-ups for Donkey Kong Bananza. It is an unofficial version. All
 other games work as in the original.
 
-On the Switch it was tested on (handheld, 1280x720, normal clocks), Bananza
-went from about 16-21 fps to about 21-29 fps. It does not hold 30 everywhere.
+**This is experimental and not tested in every layer.** It was tested in the
+Lagoon Layer and is currently being tested in the Canyon Layer.
+
+Measured on one Switch with a nearly identical build. It does not hold 30
+everywhere.
 
 **How to use it**
 
