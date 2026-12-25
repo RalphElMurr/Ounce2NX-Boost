@@ -4,6 +4,16 @@ What each release fixes, adds, improves or removes.
 
 ## 0.1.7.1
 
+**Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)
+
+- Nine speed-ups, on by default ([what they do](docs/bananza-speedups.md)).
+- The app makes the faster shaders from your own game. This took about 9 minutes
+  on a fast PC and takes longer on slower ones.
+- Already have Bananza from 0.1.7.1? Run the shader step once more, then an
+  update of the title is enough.
+
+The rest is the original's list for 0.1.7.1:
+
 Donkey Kong Bananza: make the menu pictures again with this version, then
 build the full title. Its shader pack and movies stay valid.
 

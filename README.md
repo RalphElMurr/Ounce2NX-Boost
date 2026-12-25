@@ -1,3 +1,36 @@
+# Ounce2NX-Boost
+
+This is [Ounce2NX](https://github.com/traumzip/Ounce2NX) 0.1.7.1 by traumzip,
+plus nine speed-ups for Donkey Kong Bananza. It is an unofficial version. All
+other games work as in the original.
+
+On the Switch it was tested on (handheld, 1280x720, normal clocks), Bananza
+went from about 16-21 fps to about 21-29 fps. It does not hold 30 everywhere.
+
+**How to use it**
+
+1. Download the app from [Releases](../../releases) and open it. Your games,
+   keys and settings are kept.
+2. Open Donkey Kong Bananza and follow the normal steps.
+3. Install it as usual. The speed-ups are already on.
+
+**Already have Bananza from 0.1.7.1?** Run the shader step once more, then press
+**Build update** and install the small file. If your game files are on the SD
+card, build and install the small title again and copy the files again.
+
+**Settings.** The game starts at 768x432 unless you change it. The fps numbers
+above were measured with **Render resolution** 1280x720, **Texture detail** 512
+colour, **Level of detail** Lower and an FPS limit of 30. Keep an **Upscaling**
+method on: one of the speed-ups needs it.
+
+Each speed-up can be turned off in the settings app, under **Game** >
+**Speed-ups**. [What each one does](docs/bananza-speedups.md). In heavy scenes,
+surfaces and smoke can look slightly softer.
+
+Problems with the speed-ups? Report them here, not to the original project.
+
+The rest of this page is the original's.
+
 # Ounce2NX
 
 Ounce2NX runs Switch 2 games natively on a Switch 1, from your own game
@@ -11,7 +44,8 @@ Switch 1 is missing and converts the game's shaders for its GPU.
 - Pokopia
 - Mario Tennis Fever
 - Fast Fusion
-- Donkey Kong Bananza (experimental)
+- Donkey Kong Bananza (experimental), with
+  [speed-ups](docs/bananza-speedups.md)
 - Mewgenics
 
 To hide experimental games in the desktop app, turn off **Settings** >
