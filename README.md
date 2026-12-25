@@ -25,10 +25,21 @@ everywhere.
 **Build update** and install the small file. If your game files are on the SD
 card, build and install the small title again and copy the files again.
 
-**Settings.** The game starts at 768x432 unless you change it. The fps numbers
-above were measured with **Render resolution** 1280x720, **Texture detail** 512
-colour, **Level of detail** Lower and an FPS limit of 30. Keep an **Upscaling**
-method on: one of the speed-ups needs it.
+**Recommended settings** (handheld, normal clocks). The game starts at 768x432
+unless you change it. Set these in the Ounce2NX app on the Switch:
+
+| Setting | Value |
+|---|---|
+| Render resolution | 1280x720 |
+| Upscaling | Bilinear + sharpening (the default) |
+| FPS limit | 30 |
+| Texture detail | 512 colour |
+| Level of detail | Lower |
+| Anti-aliasing | Forced FXAA |
+| Frame generation | Off |
+| Speed-ups | all on (the default) |
+
+Keep an **Upscaling** method on, also at 1280x720: one of the speed-ups needs it.
 
 Each speed-up can be turned off in the settings app, under **Game** >
 **Speed-ups**. [What each one does](docs/bananza-speedups.md). In heavy scenes,
