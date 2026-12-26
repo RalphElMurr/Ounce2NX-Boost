@@ -1,7 +1,7 @@
 # Donkey Kong Bananza: speed-ups
 
 Nine options draw the scene with less work for the console. They are on by
-default. Each has its own row in the settings app (**Game**, **Speed-ups**), and
+default. Each has its own row in the settings app (the **Game** tab), and
 with all of them off the game is drawn as before.
 
 | Option | What it does | Picture |
@@ -33,7 +33,7 @@ are inside; there is nothing else to download, choose or build by hand.
 | Your install | What the app does |
 |---|---|
 | No title yet | The normal steps. The title has the speed-ups in it. |
-| Shader pack from 0.1.7.1 already built | The shader step runs once more, but keeps the shaders it has and makes only the faster ones. About 20 minutes on a fast PC, longer on a slow one. |
+| Shader pack from 0.1.7.1 already built | The shader step runs once more, but keeps the shaders it has and makes only the faster ones. About 9 minutes on a fast PC, longer on a slow one. |
 | Title with the game's files, built with 0.1.7.1 | After the shader step, **Build update** makes a small title that installs over it. It needs the title's `.nsp.base` and `.nsp.json` files, not the `.nsp`. |
 | Title of the runtime only, game files on the SD card | After the shader step, build and install the small title again, and copy the game's files again. Only what changed is copied. |
 

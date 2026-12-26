@@ -434,20 +434,8 @@ class OptionsPage : public SettingsPage
                    },
                    [](const O2nConfig& c) { return (int)o2n_language_choice(&c); },
                    [this](int i) { o2n_language_set(&m->cfg, (uint32_t)i); }});
-        // The options fast_* (o2n/gfx.h O2N_FAST_*), what draws the game
-        // faster, come under a title of their own.
-        for (bool fast : {false, true}) {
-            bool first = fast;
-            for (uint32_t r = 0; r < m->nrows; r++) {
-                if (fastRow(&m->rows[r]) != fast) {
-                    continue;
-                }
-                if (first) {
-                    group("Speed-ups");
-                    first = false;
-                }
-                addOption(&m->rows[r]);
-            }
+        for (uint32_t r = 0; r < m->nrows; r++) {
+            addOption(&m->rows[r]);
         }
         refresh();
         bool dlc = m->onCard.dlc_count != 0;
@@ -464,12 +452,6 @@ class OptionsPage : public SettingsPage
 
   private:
     char console[8]; // the console's language code
-
-    bool fastRow(const O2nOptionRow* row) const
-    {
-        return !row->group &&
-               std::strncmp(m->gi->option[row->member[0]].name, "fast_", 5) == 0;
-    }
 
     void addOption(const O2nOptionRow* row)
     {
