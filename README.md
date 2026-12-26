@@ -41,6 +41,9 @@ unless you change it. Set these in the Ounce2NX app on the Switch:
 
 Keep an **Upscaling** method on, also at 1280x720: one of the speed-ups needs it.
 
+**Frame generation** has not been tested with the speed-ups yet and may lower the
+fps, so leave it off for the best speed.
+
 Each speed-up can be turned off in the settings app, under **Game** >
 **Speed-ups**. [What each one does](docs/bananza-speedups.md). In heavy scenes,
 surfaces and smoke can look slightly softer.
