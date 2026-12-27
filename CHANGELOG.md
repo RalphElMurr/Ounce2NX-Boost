@@ -2,6 +2,22 @@
 
 What each release fixes, adds, improves or removes.
 
+## 0.1.7.1.1
+
+**Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)
+
+### Fixed
+
+- Donkey Kong Bananza did not start and showed "boot failed: cannot read
+  romfs:/ounce2nx/game/updates/458752/exefs/main". The first release of the
+  speed-ups set aside too little memory for Ounce2NX itself. Your install and
+  your files were fine.
+
+Already built Bananza with the first release? Your shader pack, movies and
+pictures stay valid. Open the game in this version's app, press **Build
+update** and install the small file. If your game files are on the SD card,
+build and install the small title again.
+
 ## 0.1.7.1
 
 **Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)

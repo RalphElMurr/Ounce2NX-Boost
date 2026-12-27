@@ -1512,7 +1512,7 @@ static FILE *g_loaded_file;
 static uint32_t g_pf_ents = 512u;
 static uint32_t g_pf_bytes = 8u << 20;
 /* With shader_prefetch_mib, a read is left out unless the runtime's heap
-   (O2N_LAUNCHER_HEAP, 72 MiB) keeps this much free after it. */
+   (O2N_LAUNCHER_HEAP, 80 MiB) keeps this much free after it. */
 #define PF_HEAP_SPARE (12ull << 20)
 
 static bool pf_heap_room(uint32_t size)
