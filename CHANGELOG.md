@@ -2,6 +2,26 @@
 
 What each release fixes, adds, improves or removes.
 
+## 0.1.7.1.2
+
+**Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)
+
+### Fixed
+
+- Some parts of the speed-ups were also active in other games. They took about
+  12 MB of memory in every game and changed how movies are played and how some
+  of the game's work is spread over the CPU. Now they only run in Donkey Kong
+  Bananza, and other games get the memory back.
+
+Playing another game with an earlier Boost version? Open it in this version's
+app, press **Build update** and install the small file. If its game files are on
+the SD card, build and install the small title again. Shader packs, movies and
+pictures stay valid.
+
+Donkey Kong Bananza from 0.1.7.1.1 does not need an update.
+
+Checked on a PC, not played on a Switch yet.
+
 ## 0.1.7.1.1
 
 **Donkey Kong Bananza speed-ups, based on Ounce2NX 0.1.7.1** (unofficial)

@@ -26,7 +26,8 @@
 #define WORKER_STACK (1u << 20)
 #define WORKER_PRIO 0x2C /* the game's default thread priority */
 #define PACE_NS 11000000ull
-#define WORKER_CORES 0x6 /* core 0: the main thread of most games */
+#define WORKER_CORES 0x7
+#define WORKER_CORES_FAST 0x6 /* fast_ahead: core 0 is the main thread's */
 #define REPORT_PACKETS 600
 #define IN_MIN (64u << 10)
 
@@ -291,7 +292,7 @@ static void decode_one(VdDec *d, uint32_t k, uint32_t slot, const O2nVdPacket *p
        several were there before the game's player had started its clock again
        at a loop, and it stopped (at 11 ms each it never did). */
     const uint64_t took = now_ns() - began;
-    if (pic != O2N_VD_NO_PIC && pw <= 640 && took < PACE_NS) {
+    if (g_o2n_gfx.fast_options && pic != O2N_VD_NO_PIC && pw <= 640 && took < PACE_NS) {
         svcSleepThread((s64)(PACE_NS - took));
     }
     O2nVdFilled f = {.n = 0};
@@ -495,7 +496,7 @@ static void worker_main(void *arg)
             }
         }
         if (!did) {
-            const bool any = any_decoder();
+            const bool any = g_o2n_gfx.fast_options && any_decoder();
             __atomic_store_n(&g_o2n_movie_on, any, __ATOMIC_RELAXED);
             const Result rc = svcWaitForAddress(&g_vd.work, ArbitrationType_WaitIfEqual, (s32)seq,
                                                 any ? 250000000 : -1);
@@ -510,7 +511,9 @@ bool vd_worker_start(void)
 {
     Result rc = threadCreate(&g_worker, worker_main, NULL, NULL, WORKER_STACK, WORKER_PRIO, -2);
     if (R_SUCCEEDED(rc)) {
-        svcSetThreadCoreMask(g_worker.handle, 1, WORKER_CORES);
+        const bool fast = (g_o2n_gfx.fast & O2N_FAST_CORES) != 0;
+        svcSetThreadCoreMask(g_worker.handle, fast ? 1 : -3,
+                             fast ? WORKER_CORES_FAST : WORKER_CORES);
         rc = threadStart(&g_worker);
         if (R_FAILED(rc)) {
             threadClose(&g_worker);

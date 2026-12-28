@@ -646,9 +646,10 @@ static void vcore_set(uint32_t handle, uint64_t mask)
     if (R_FAILED(svcGetThreadId(&tid, (Handle)handle))) {
         return;
     }
-    /* Cores 1 and 2 as well: such a thread may be on another one
-       (o2n_gate_spread). */
-    int32_t core = mask && !(mask & (mask - 1)) && __builtin_ctzll(mask) >= 1
+    /* With the options fast_* cores 1 and 2 as well: such a thread may be on
+       another one (o2n_gate_spread). */
+    const int first = g_o2n_gfx.fast_options ? 1 : 3;
+    int32_t core = mask && !(mask & (mask - 1)) && __builtin_ctzll(mask) >= first
                        ? __builtin_ctzll(mask)
                        : -1;
     o2n_spin_lock(&g_vcore_lock);
@@ -899,7 +900,7 @@ static void vcore_forget(void)
         __atomic_compare_exchange_n(slot, &e, 0, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
     }
     u64 tid = 0;
-    if (R_FAILED(svcGetThreadId(&tid, CUR_THREAD_HANDLE))) {
+    if (!g_o2n_gfx.fast_options || R_FAILED(svcGetThreadId(&tid, CUR_THREAD_HANDLE))) {
         return;
     }
     o2n_spin_lock(&g_vcore_lock);
@@ -1660,7 +1661,7 @@ static void limited_call(uint32_t n, const uint64_t *args, uint64_t *r)
     if ((uint32_t)r[0] != O2N_COMMIT_RC_LIMIT) {
         return;
     }
-    if (n == 0x08 && o2n_threads_need(1)) {
+    if (n == 0x08 && g_o2n_gfx.fast_options && o2n_threads_need(1)) {
         /* Some of the threads were the runtime's spare ones, which it has
            ended now. */
         for (int i = 0; i < 8; i++) {

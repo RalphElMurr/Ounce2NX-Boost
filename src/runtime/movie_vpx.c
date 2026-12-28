@@ -10,6 +10,7 @@
 #include "o2n/arena.h"
 #include "o2n/commit.h"
 #include "o2n/gate.h"
+#include "o2n/gfx.h"
 #include "o2n/loader.h"
 #include "o2n/log.h"
 #include "o2n/yuv.h"
@@ -36,7 +37,8 @@
 #define WORKER_STACK (1u << 20)
 #define VPX_STACK (512u << 10)
 #define WORKER_PRIO 0x2C /* the game's default thread priority */
-#define WORKER_CORES 0x6 /* core 0: the main thread of most games */
+#define WORKER_CORES 0x7
+#define WORKER_CORES_FAST 0x6 /* fast_ahead: core 0 is the main thread's */
 #define BIG_VPX_ALLOC (256u << 10)
 #define REPORT_PACKETS 300
 
@@ -290,6 +292,9 @@ bool o2n_vpx_no_thread(void)
 
 unsigned o2n_vpx_threads(void)
 {
+    if (!g_o2n_gfx.fast_options) {
+        return O2N_VPX_THREADS;
+    }
     /* One more than it takes, for the game. */
     if (!__atomic_exchange_n(&g_vt_none, false, __ATOMIC_ACQ_REL) &&
         o2n_threads_need(O2N_VPX_THREADS + 1)) {
@@ -313,10 +318,12 @@ static int vt_reset(VPxWorker *w)
     mutexInit(&im->m);
     condvarInit(&im->c);
     w->impl_ = im;
-    int core = 1 + (int)(g_vt_next++ % 2);
+    const bool fast = (g_o2n_gfx.fast & O2N_FAST_CORES) != 0;
+    int core = fast ? 1 + (int)(g_vt_next++ % 2) : (int)(g_vt_next++ % 3);
     Result rc = threadCreate(&im->t, vt_loop, w, NULL, VPX_STACK, WORKER_PRIO, core);
     if (R_SUCCEEDED(rc)) {
-        svcSetThreadCoreMask(im->t.handle, -3, WORKER_CORES); /* keep the ideal core */
+        svcSetThreadCoreMask(im->t.handle, -3,
+                             fast ? WORKER_CORES_FAST : WORKER_CORES); /* keep the ideal core */
         w->status_ = VPX_WORKER_STATUS_OK; /* before it runs: it waits while OK */
         rc = threadStart(&im->t);
         if (R_FAILED(rc)) {
@@ -325,7 +332,7 @@ static int vt_reset(VPxWorker *w)
     }
     if (R_FAILED(rc)) {
         O2N_ERR("movie: libvpx thread: 0x%x", rc);
-        __atomic_store_n(&g_vt_none, true, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_vt_none, g_o2n_gfx.fast_options, __ATOMIC_RELEASE);
         w->status_ = VPX_WORKER_STATUS_NOT_OK;
         w->impl_ = NULL;
         free(im);
@@ -605,7 +612,9 @@ bool o2n_movie_worker_start(void)
     }
     Result rc = threadCreate(&g_worker, worker_main, NULL, NULL, WORKER_STACK, WORKER_PRIO, -2);
     if (R_SUCCEEDED(rc)) {
-        svcSetThreadCoreMask(g_worker.handle, 1, WORKER_CORES);
+        const bool fast = (g_o2n_gfx.fast & O2N_FAST_CORES) != 0;
+        svcSetThreadCoreMask(g_worker.handle, fast ? 1 : -3,
+                             fast ? WORKER_CORES_FAST : WORKER_CORES);
         rc = threadStart(&g_worker);
         if (R_FAILED(rc)) {
             threadClose(&g_worker);

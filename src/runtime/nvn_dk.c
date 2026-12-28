@@ -131,8 +131,9 @@
 /* Any of the fast_* options on (only a game whose profile has them): the other
    builds of the shaders and the depth kept for hidden objects take GPU memory,
    which the queues give up here. Every queue starts with
-   FAST_SCRATCH_PER_WARP (1 MiB a queue): few graphics modules need any (Donkey Kong Bananza: 27 of 23,400, up to 16 MiB for a queue, and none
-   of them ran in hours of play). The first live queue gets a block for the
+   FAST_SCRATCH_PER_WARP (1 MiB a queue): few graphics modules need any
+   (Donkey Kong Bananza: 27 of 23,400, up to 16 MiB for a queue, and none of
+   them ran in hours of play). The first live queue gets a block for the
    pack's largest once a module that needs more is bound (gfx_scratch_grow).
    The command rings are smaller too (RING_SLICES). */
 #define FAST_SCRATCH_PER_WARP (0x1000u)
@@ -17979,7 +17980,7 @@ static struct {
     } job;
     /* Answers: bits 63 to 16 the object, 15 to 7 the frame, 6 to 0 the tag.
        Written by the helper threads. */
-    uint64_t v[OC_BUCKETS][OC_WAYS] __attribute__((aligned(64)));
+    uint64_t (*v)[OC_WAYS]; /* OC_BUCKETS; this and the other big tables: fast_tables */
     /* The rest is the helper's own. */
     bool on, first, have_c0, have_map;
     bool have_z; /* job.depth is this frame's */
@@ -17999,39 +18000,39 @@ static struct {
        when none is left, one it put aside (the replay was past it, the second
        pass still asks). What they are tested with (now, then, map) changes
        only between jobs or before a frame's first batch. */
-    OwBatch ring[OC_RING];
+    OwBatch *ring; /* OC_RING */
     uint32_t head, tail, left; /* left: not tested yet */
     uint32_t tested;   /* 12 bits of the frame, 20 of the farthest object tested */
     uint32_t read_gen; /* the frame whose first pass is read whole: its new ground is known */
     uint32_t njob, pos;
-    OwSpans mine[OC_HELPERS + 2u]; /* the last two: the reader's, the replay's (oc_await) */
+    OwSpans *mine; /* OC_HELPERS + 2; the last two: the reader's, the replay's (oc_await) */
     /* The boxes: a tag of each way's hash (0: free), then the boxes. To write
        one: box_lock. */
     Mutex box_lock;
     uint32_t box_frame;
     uint64_t box_ticks; /* this frame, reading vertices */
-    uint32_t box_tag[OC_SETS][OC_BOX_WAYS] __attribute__((aligned(64)));
-    OcBox box[OC_SETS][OC_BOX_WAYS];
+    uint32_t (*box_tag)[OC_BOX_WAYS]; /* OC_SETS */
+    OcBox (*box)[OC_BOX_WAYS];        /* OC_SETS */
     /* The parts of the piece in the same place of box, theirs while the id is
        the same, and a sum of the points that box was made from. Written with
        box_lock, the parts only while nobody tests. */
-    O2nOcclParts parts[OC_SETS * OC_BOX_WAYS];
-    uint32_t box_sum[OC_SETS * OC_BOX_WAYS];
+    O2nOcclParts *parts; /* OC_SETS * OC_BOX_WAYS, as the next two */
+    uint32_t *box_sum;
     /* How often the points were read again and were the same ones: 0 for a mesh
        whose vertices the game or the GPU keeps writing. With box_lock. */
-    uint8_t box_same[OC_SETS * OC_BOX_WAYS];
-    uint64_t still[OC_STILL_SETS][OC_STILL_WAYS] __attribute__((aligned(64))); /* oc_still */
+    uint8_t *box_same;
+    uint64_t (*still)[OC_STILL_WAYS]; /* OC_STILL_SETS; oc_still */
     struct {
         uint64_t id, ib;
         uint32_t count;
         bool faces; /* its back sides are not drawn */
     } tell[OC_TELLS];
     uint32_t tell_head, tell_tail; /* the replay fills it, the reader takes */
-    uint8_t part_v[OC_PART_BYTES] __attribute__((aligned(16)));
+    uint8_t *part_v; /* OC_PART_BYTES */
     uint16_t part_ix[O2N_OC_PART_IDX];
     uint8_t part_of[O2N_OC_PART_IDX / 3u];
     float part_mid[O2N_OC_PART_IDX / 3u][3];
-    uint8_t box_buf[OC_BOX_BYTES] __attribute__((aligned(16)));
+    uint8_t *box_buf; /* OC_BOX_BYTES */
     uint8_t win[OC_WIN] __attribute__((aligned(64)));
     uint64_t count[OW_COUNTS]; /* since the last summary (both threads) */
 } g_ow;
@@ -18155,8 +18156,8 @@ static struct {
     /* The reader's. nrect grows and whole is set while others test. */
     uint32_t n, nrect, of_gen, of_map;
     bool whole; /* one may be anywhere */
-    uint64_t drawn[TN_DRAWN]; /* pieces drawn, and when */
-    uint32_t sign[TN_DRAWN];  /* what they were: tn_sign */
+    uint64_t *drawn; /* TN_DRAWN: pieces drawn, and when */
+    uint32_t *sign;  /* TN_DRAWN: what they were: tn_sign */
     TnPiece act[TN_ACT];
     float rect[TN_ACT][4];
 } g_tn;
@@ -19100,12 +19101,12 @@ typedef struct {
     bool outer;    /* sets targets or calls lists */
     bool bad;
 } OlCmd;
-static OlChunk g_ol[OL_CHUNKS];
+static OlChunk *g_ol; /* OL_CHUNKS; this and the next two: fast_tables */
 /* The first word of an entry: 0: free, 1: being written; the handle / 8, from
    bit 44 on the frame of its last call (12 bits), from bit 56 on the count of
    the note's words + 1. */
-static uint64_t g_ol_kept[OL_KEPT][1 + OL_SHORT] __attribute__((aligned(64)));
-static uint64_t g_ol_more[OL_MORE][1 + OL_MID] __attribute__((aligned(64)));
+static uint64_t (*g_ol_kept)[1 + OL_SHORT]; /* OL_KEPT */
+static uint64_t (*g_ol_more)[1 + OL_MID];   /* OL_MORE */
 static OlCmd g_ol_cmd[OL_CMDS];
 static uint32_t g_ol_seq;
 static uint32_t g_ol_calls[3]; /* lists called: by a short note, a long one, without */
@@ -20255,7 +20256,7 @@ typedef struct {
     uint32_t st; /* LF_HID */
 } LfObj;
 _Static_assert(sizeof(LfObj) == 16, "four objects a cache line");
-static LfObj g_lf_obj[LF_SETS][LF_WAYS] __attribute__((aligned(64)));
+static LfObj (*g_lf_obj)[LF_WAYS]; /* LF_SETS; fast_tables */
 
 /* The simpler shapes of a mesh: its index list in the order of o2n_leaf_cut,
    where each stops. */
@@ -20791,8 +20792,8 @@ typedef struct {
     O2nOcclBox box;
 } CuBox;
 static struct {
-    CuBox box[CU_SETS][CU_WAYS];
-    uint8_t buf[OC_BOX_BYTES];
+    CuBox (*box)[CU_WAYS]; /* CU_SETS; this and the next: fast_tables */
+    uint8_t *buf;          /* OC_BOX_BYTES */
     bool on, known;          /* a face is the target; prog is one of k_cu_shaders */
     uint32_t prog, prog_gen; /* the vertex program asked about last */
     uint32_t face;
@@ -20802,6 +20803,42 @@ static struct {
     float rows[12];
     uint64_t faces, asked, out, boxes; /* since the last summary */
 } g_cu;
+
+/* The big tables of the options fast_*: 11 MiB that no other game may lose, so
+   they are not in the runtime's image. The boot sets the memory aside when one
+   of the options is on (gfx.h). */
+uint64_t o2n_nvn_fast_tables(void *mem)
+{
+    uint64_t at = 0;
+#define TABLE(p, n)                                                                                \
+    do {                                                                                           \
+        if (mem) {                                                                                 \
+            (p) = (void *)((uint8_t *)mem + at);                                                   \
+        }                                                                                          \
+        at = O2N_ALIGN_UP(at + (uint64_t)(n) * sizeof(*(p)), 64u);                                 \
+    } while (0)
+    TABLE(g_ow.v, OC_BUCKETS);
+    TABLE(g_ow.ring, OC_RING);
+    TABLE(g_ow.mine, OC_HELPERS + 2u);
+    TABLE(g_ow.box_tag, OC_SETS);
+    TABLE(g_ow.box, OC_SETS);
+    TABLE(g_ow.parts, OC_SETS * OC_BOX_WAYS);
+    TABLE(g_ow.box_sum, OC_SETS * OC_BOX_WAYS);
+    TABLE(g_ow.box_same, OC_SETS * OC_BOX_WAYS);
+    TABLE(g_ow.still, OC_STILL_SETS);
+    TABLE(g_ow.part_v, OC_PART_BYTES);
+    TABLE(g_ow.box_buf, OC_BOX_BYTES);
+    TABLE(g_tn.drawn, TN_DRAWN);
+    TABLE(g_tn.sign, TN_DRAWN);
+    TABLE(g_ol, OL_CHUNKS);
+    TABLE(g_ol_kept, OL_KEPT);
+    TABLE(g_ol_more, OL_MORE);
+    TABLE(g_lf_obj, LF_SETS);
+    TABLE(g_cu.box, CU_SETS);
+    TABLE(g_cu.buf, OC_BOX_BYTES);
+#undef TABLE
+    return at;
+}
 
 static void cu_targets(const NvnReplayState *rs, const RecRenderTargets *r)
 {
@@ -21633,6 +21670,10 @@ static struct {
 
 static __attribute__((noinline)) void ot_step(const NvnQueueHost *q, uint32_t op)
 {
+    if (!g_o2n_gfx.fast_options) {
+        g_ot.left = UINT32_MAX;
+        return;
+    }
     const uint64_t t = armGetSystemTick();
     if (g_ot.left) { /* the one timed begins */
         g_ot.op = op < OP_COUNT ? op : 0;
@@ -24516,7 +24557,7 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
 {
     *fg_out = 0;
     *fg_slots = 0;
-    const bool cut = !stall_ms && scene_cut();
+    const bool cut = g_o2n_gfx.fast_options && !stall_ms && scene_cut();
     uint32_t k = stall_ms ? 0 : fg_k(w->shown_interval, hold);
     /* Interval 1: how many refreshes this one fills, asked once a present
        (also while it is 1: it says when frames are needed). */
@@ -25272,7 +25313,8 @@ static void fa_fence(uint32_t s)
                      __ATOMIC_RELEASE);
     g_fa_scene_q = 0;
     const uint32_t on = __atomic_load_n(&g_nvn_fa_on, __ATOMIC_RELAXED);
-    if (on == O2N_FRAME_AHEAD_ON || (on == O2N_FRAME_AHEAD_LATE && g_fa_rel)) {
+    if (g_o2n_gfx.fast_options &&
+        (on == O2N_FRAME_AHEAD_ON || (on == O2N_FRAME_AHEAD_LATE && g_fa_rel))) {
         sc_seed(); /* the scene's counts may not be written yet */
     }
     g_fa_rel = false;
@@ -25623,7 +25665,7 @@ _Static_assert(FP_PROBE_BACK < FP_RING - FP_LAG, "FP_PROBE_BACK frames stay in t
 #define FP_NTH_SHAPES 48u /* shapes counted per frame for that */
 #define FP_CONTROL_EVERY 16u /* one frame in this many without pass timestamps */
 #define FP_NO_SET 0xFFu      /* the set of a timestamp in such a frame: none */
-#define FP_WINDOW 300u
+#define FP_WINDOW (g_o2n_gfx.fast_options ? 300u : 600u)
 #define FP_PARTIAL_MIN 60u /* the fewest frames o2n_nvn_window_flush sums up */
 #define FP_HITCH_MS 100u
 #define FP_HITCH_LINES 16u /* long-frame lines in each FP_WINDOW */
@@ -26158,7 +26200,7 @@ static void fp_texel_sites_log(uint64_t frames)
    marks. deko3d ends every counter report with a tiled cache flush, so
    these frames run slower than the others; the summary gives their GPU
    busy time. */
-#define DS_MARKS 16384u
+#define DS_MARKS 4096u
 #define DS_EVERY 150u
 static void fp_pass_name(uint32_t i, char *name, size_t size);
 #define DS_REPORTS (1u + O2N_DT_CTRS)
@@ -30717,7 +30759,7 @@ static void fp_read(uint64_t r)
 static void fp_copy_mark(NvnQueueHost *q, uint32_t end)
 {
     static uint64_t used[FP_COPIES];
-    if (!g_fp.cpu) {
+    if (!g_fp.cpu || !g_o2n_gfx.fast_options) {
         return;
     }
     const uint32_t i = (uint32_t)(g_shown_gen % FP_COPIES);

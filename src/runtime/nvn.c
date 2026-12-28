@@ -3730,7 +3730,9 @@ static int nvnSyncWait(const NvnSync *s, uint64_t timeout)
                 uint64_t tid = 0;
                 svcGetThreadId(&tid, CUR_THREAD_HANDLE);
                 __atomic_store_n(&g_nvn_feed.wait_tid, tid, __ATOMIC_RELAXED);
-                __atomic_store_n(&g_o2n_main_tls, me, __ATOMIC_RELAXED);
+                if (g_o2n_gfx.fast_options) {
+                    __atomic_store_n(&g_o2n_main_tls, me, __ATOMIC_RELAXED);
+                }
             }
             o2n_gate_spread_main();
             __atomic_store_n(&g_feed_ret, t1, __ATOMIC_RELEASE);

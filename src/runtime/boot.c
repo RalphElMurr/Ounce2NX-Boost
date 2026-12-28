@@ -1123,7 +1123,9 @@ static void run_wd_main(void *arg)
         if (__atomic_load_n(&g_o2n_stop.reason, __ATOMIC_ACQUIRE) != O2N_STOP_NONE) {
             return; /* the supervisor is ending the run */
         }
-        svc_guard();
+        if (g_o2n_gfx.fast_options) {
+            svc_guard();
+        }
         /* A background reclaim pass puts the supervisor below every game
            thread, where busy game threads can starve it for many seconds
            and the game waits on it. With under 0.2 ms of CPU in each of two
@@ -1385,19 +1387,22 @@ static void supervise(Handle game_thread)
         if (armTicksToNs(armGetSystemTick() - last) >= STATUS_EVERY_NS) {
             last = armGetSystemTick();
 #define US(v) (unsigned long)(armTicksToNs(v) / 1000u)
-            O2N_INFO("status: supervisor: %u rounds, us in all (the longest): memory %lu (%lu), "
-                     "gaps %lu (%lu), files %lu (%lu), status %lu (%lu), log %lu (%lu)",
-                     rounds, US(took[SUP_MEMORY]), US(longest[SUP_MEMORY]), US(took[SUP_GAP]),
-                     US(longest[SUP_GAP]), US(took[SUP_FILE]), US(longest[SUP_FILE]),
-                     US(took[SUP_STATUS]), US(longest[SUP_STATUS]), US(took[SUP_LOG]),
-                     US(longest[SUP_LOG]));
+            if (g_o2n_gfx.fast_options) {
+                O2N_INFO("status: supervisor: %u rounds, us in all (the longest): memory %lu "
+                         "(%lu), gaps %lu (%lu), files %lu (%lu), status %lu (%lu), log %lu (%lu)",
+                         rounds, US(took[SUP_MEMORY]), US(longest[SUP_MEMORY]), US(took[SUP_GAP]),
+                         US(longest[SUP_GAP]), US(took[SUP_FILE]), US(longest[SUP_FILE]),
+                         US(took[SUP_STATUS]), US(longest[SUP_STATUS]), US(took[SUP_LOG]),
+                         US(longest[SUP_LOG]));
+            }
 #undef US
             memset(took, 0, sizeof(took));
             memset(longest, 0, sizeof(longest));
             rounds = 0;
-            /* The long lists of the memory go into the log every sixth time:
-               they walk every texture and pool. */
-            const bool full = g_o2n_gfx.diagnostics || nstatus++ % 6u == 0;
+            /* With the options fast_* the long lists of the memory go into the
+               log every sixth time: they walk every texture and pool. */
+            const bool full = !g_o2n_gfx.fast_options || g_o2n_gfx.diagnostics ||
+                              nstatus++ % 6u == 0;
             uint32_t keys;
             uint64_t calls, fails;
             o2n_ipc_stats(&keys, &calls, &fails);
@@ -2355,6 +2360,26 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
                      (unsigned long)O2N_VIDEO_CAPTURE_BYTES);
         }
     }
+    /* The tables of the options fast_* go the same way, so that a game without
+       them, or with all of them off, keeps the memory. */
+    const uint64_t tables = g_o2n_gfx.fast ? o2n_nvn_fast_tables(NULL) : 0;
+    if (tables) {
+        const uint64_t with = g_b.extra + O2N_ALIGN_UP(tables, O2N_HEAP_ALIGN);
+        rc = o2n_heap_set_extra(with, NULL);
+        if (R_FAILED(rc)) {
+            O2N_ERR("no 0x%lx bytes for the tables of the faster scene drawing (0x%x): its "
+                    "options are off in this run",
+                    (unsigned long)tables, rc);
+            g_o2n_gfx.fast = 0;
+        } else {
+            void *const at = (void *)(uintptr_t)(g_b.src + g_b.extra);
+            memset(at, 0, tables);
+            o2n_nvn_fast_tables(at);
+            O2N_INFO("faster scene drawing: 0x%lx bytes set aside for its tables",
+                     (unsigned long)(with - g_b.extra));
+            g_b.extra = with;
+        }
+    }
     O2N_INFO("arena 0x%lx bytes (patch area 0x%lx at +0x%lx), stack 0x%lx", (unsigned long)
              g_b.lay.total_size, (unsigned long)g_b.lay.patch_size,
              (unsigned long)g_b.lay.patch_offset, (unsigned long)g_b.stack_size);
@@ -3115,8 +3140,8 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
            taken from the time between frames nothing needs it, and it would
            hold back the frame that gpu_frame_ahead lets start early. */
         uint32_t wait = gi->present_wait;
-        if (wait == O2N_PRESENT_WAIT_DISPLAY && gi->frame_ahead != O2N_FRAME_AHEAD_OFF &&
-            !ahead_off && option_is_on(gi, cfg, "rate:unlocked")) {
+        if (wait == O2N_PRESENT_WAIT_DISPLAY && (g_o2n_gfx.fast & O2N_FAST_AHEAD) &&
+            gi->frame_ahead != O2N_FRAME_AHEAD_OFF && option_is_on(gi, cfg, "rate:unlocked")) {
             wait = O2N_PRESENT_WAIT_GAME;
             O2N_INFO("%s: gpu_present_wait display is game in this run: the game's frames start "
                      "early (gpu_frame_ahead), at any rate (rate:unlocked)",

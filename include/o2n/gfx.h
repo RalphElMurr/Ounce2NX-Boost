@@ -361,6 +361,11 @@ void o2n_nvn_set_async_submit(bool on);
    game. */
 void o2n_nvn_set_render_cond(uint32_t mode);
 
+/* The big tables of the options fast_*: the bytes they take; mem, when not
+   NULL: zeroed memory for them, aligned to 64. Boot, before the game, when one
+   of the options is on; without them none of the options may be. */
+uint64_t o2n_nvn_fast_tables(void *mem);
+
 /* gpu_sync_ahead (o2n/config.h, O2N_SYNC_AHEAD_*). Boot, before the game. */
 void o2n_nvn_set_sync_ahead(uint32_t mode);
 /* gpu_frame_ahead (o2n/config.h, O2N_FRAME_AHEAD_*). Boot, before the game. */
