@@ -787,16 +787,21 @@ typedef struct {
     uint16_t tex, samp;
 } NvnC2Tex;
 
+/* A shader's other versions (nvn_pack.h O2N_PACK_VERS), with their scratch. */
+typedef struct {
+    DkShader sh[O2N_PACK_VERS];
+    uint32_t scratch[O2N_PACK_VERS];
+} NvnShVers;
+
 typedef struct {
     DkShader shader;
     DkShader *alt; /* O2N_PACK_ALTS modules, NULL none (has_alt) */
     uint32_t dk_stage;
     uint32_t scratch; /* per_warp_scratch_sz of the module */
-    /* Its other versions (nvn_pack.h O2N_PACK_VERS): ver_ok bit n - 1
-       version n is loaded, bit n + 7 the build for the next finer detail
-       does for it as it is (nvn_dk.c ver_pick). */
-    DkShader ver[O2N_PACK_VERS];
-    uint32_t ver_scratch[O2N_PACK_VERS];
+    /* Its other versions, NULL none: ver_ok bit n - 1 version n is loaded,
+       bit n + 7 the build for the next finer detail does for it as it is
+       (nvn_dk.c ver_pick). */
+    NvnShVers *vers;
     uint16_t ver_ok;
     bool smooth; /* texture 0 wants a linear sampler (O2N_PACK_SMOOTH) */
     bool ver_swap; /* they belong to the shader it is swapped for (shader_swap) */

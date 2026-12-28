@@ -122,15 +122,21 @@
 /* 32 MiB on the Switch 1's 2 x 128 warps: a graphics module that needs more
    is refused at load. */
 #define QUEUE_SCRATCH_CEIL (0x20000u)
-/* Every queue starts with SMALL_SCRATCH_PER_WARP (1 MiB a queue): few
-   graphics modules need any (Donkey Kong Bananza: 27 of 23,400, up to 16 MiB
-   for a queue, and none of them ran in hours of play). The first live queue
-   gets a block for the pack's largest once a module that needs more is bound
-   (gfx_scratch_grow): games draw on one queue and use the others for copies
-   and fences, and this is memory the Switch 1 does not have to spare. On the
-   other queues a draw that needs more is skipped and logged; a dispatch that
-   does goes to the big-scratch queue. */
-#define SMALL_SCRATCH_PER_WARP (0x1000u)
+/* Only the first live queue gets that much: games draw on one queue and use
+   the others for copies and fences, and each queue's scratch is memory the
+   Switch 1 does not have to spare. The other queues get
+   SMALL_SCRATCH_PER_WARP (2 MiB a queue); a draw there that needs more is
+   skipped and logged, and a dispatch goes to the big-scratch queue. */
+#define SMALL_SCRATCH_PER_WARP (0x2000u)
+/* Any of the fast_* options on (only a game whose profile has them): the other
+   builds of the shaders and the depth kept for hidden objects take GPU memory,
+   which the queues give up here. Every queue starts with
+   FAST_SCRATCH_PER_WARP (1 MiB a queue): few graphics modules need any (Donkey Kong Bananza: 27 of 23,400, up to 16 MiB for a queue, and none
+   of them ran in hours of play). The first live queue gets a block for the
+   pack's largest once a module that needs more is bound (gfx_scratch_grow).
+   The command rings are smaller too (RING_SLICES). */
+#define FAST_SCRATCH_PER_WARP (0x1000u)
+#define FAST_QUEUES (g_o2n_gfx.fast != 0)
 /* Each deko3d queue's own command memory, where it writes compute jobs (about
    1 KiB a dispatch), fences and waits while it processes a submit. With
    deko3d's default (64 KiB, flushing past 8 KiB in flight) running out
@@ -158,6 +164,7 @@ static uint32_t g_pack_gfx_scratch;
 _Static_assert(BIG_SCRATCH_MAX % DK_PER_WARP_SCRATCH_MEM_ALIGNMENT == 0, "scratch align");
 _Static_assert(BIG_SCRATCH_MID % DK_PER_WARP_SCRATCH_MEM_ALIGNMENT == 0, "scratch align");
 _Static_assert(SMALL_SCRATCH_PER_WARP % DK_PER_WARP_SCRATCH_MEM_ALIGNMENT == 0, "scratch align");
+_Static_assert(FAST_SCRATCH_PER_WARP % DK_PER_WARP_SCRATCH_MEM_ALIGNMENT == 0, "scratch align");
 
 #define ONCE(...)                                                                                  \
     do {                                                                                           \
@@ -762,7 +769,8 @@ Result __wrap_nvGpuChannelAppendEntry(NvGpuChannel *c, iova_t start, size_t num_
    over 4000) had the replay sleep about 4 ms a frame in
    __wrap_nvioctlChannel_KickoffPb, and the GPU ran dry after it. The game's
    first queue, which gets nearly all of its draws, has room for two such
-   frames. A driver that does not give that much is asked for less. */
+   frames with fast_lists on; without it, as in every other game, the queue is
+   libnx's. A driver that does not give that much is asked for less. */
 #define GPFIFO_MOST 8192u
 static bool g_gpfifo_big; /* queue_open is making the game's first queue */
 
@@ -2297,6 +2305,7 @@ static void sh_free(NvnShader *s)
 {
     if (s) {
         free(s->alt);
+        free(s->vers);
         free(s);
     }
 }
@@ -2443,13 +2452,16 @@ static bool load_ver(NvnShader *s, uint32_t v, const O2nPackIndex *e, PackPart *
     if (!e || e->size <= sizeof(O2nPackEntry) || (v == 2 && s->lean)) {
         return false;
     }
+    if (!s->vers && !(s->vers = calloc(1, sizeof(*s->vers)))) {
+        return false;
+    }
     const bool there = have && e->off >= r.at && e->off - r.at + e->size <= r.n;
     uint8_t *own = there ? NULL : entry_read(part, part->f, e, &g_load_tables);
     uint8_t *buf = there ? have + (e->off - r.at) : own;
     const O2nPackEntry *pe = (const O2nPackEntry *)buf;
     DkMemBlock mb;
     uint32_t off;
-    uint32_t *scratch = &s->ver_scratch[v - 1u];
+    uint32_t *scratch = &s->vers->scratch[v - 1u];
     bool ok = buf && pe->dk_stage == s->dk_stage;
     if (ok) {
         const uint32_t nb = (uint32_t)pe->ncbuf + pe->ntex + pe->nimg + pe->nsbuf;
@@ -2474,8 +2486,8 @@ static bool load_ver(NvnShader *s, uint32_t v, const O2nPackIndex *e, PackPart *
             dkShaderMakerDefaults(&sm, mb, off);
             sm.control = buf + hdr;
             uint32_t err0 = g_dk_errors;
-            dkShaderInitialize(&s->ver[v - 1u], &sm);
-            ok = g_dk_errors == err0 && dkShaderIsValid(&s->ver[v - 1u]);
+            dkShaderInitialize(&s->vers->sh[v - 1u], &sm);
+            ok = g_dk_errors == err0 && dkShaderIsValid(&s->vers->sh[v - 1u]);
         }
     }
     free(own);
@@ -2589,7 +2601,7 @@ static bool lean_vs(const NvnProgHost *p, uint32_t mask)
    shader itself, -1: it has no build for that. */
 static int ver_pick(const NvnShader *s, uint32_t scratch, uint32_t detail, bool merged)
 {
-#define VER_FITS(n) (VER_HAS(s, n) && s->ver_scratch[(n) - 1u] <= scratch)
+#define VER_FITS(n) (VER_HAS(s, n) && s->vers->scratch[(n) - 1u] <= scratch)
     const uint32_t k = merged ? 0u : 1u; /* the odd versions are for merged draws */
     if (s->dk_stage == DkStage_Fragment) {
         if (detail == 2) {
@@ -2627,7 +2639,7 @@ static int ver_pick(const NvnShader *s, uint32_t scratch, uint32_t detail, bool 
 /* The module of it. */
 static inline const DkShader *ver_sh(const NvnShader *s, int v)
 {
-    return v > 0 ? &s->ver[v - 1] : sh_module(s);
+    return v > 0 ? &s->vers->sh[v - 1] : sh_module(s);
 }
 
 /* The module s is drawn with, alone, on a queue with this much scratch. */
@@ -7086,19 +7098,23 @@ void o2n_nvn_set_swapchain_images(uint32_t n)
     g_sc_images = n >= 2 && n <= NVN_SC_IMAGES_MAX ? n : 0;
 }
 
-/* Each queue's command ring: 12 MiB. The ring, not the game's own frame
+/* Each queue's command ring: 16 MiB. The ring, not the game's own frame
    pacing, limits how far ahead of the GPU the commands can be: with a
    small ring the GPU holds only a few milliseconds of work after a present
    and can run dry while the game prepares its next submit. The frame
    pacing summary gives the command memory a frame.
-   Only the first queue gets that much: games draw on one queue, and the
-   others carry copies and fences. They get RING_SLICES_SMALL slices (2 MiB),
-   those made for copies alone (NVN's flag 0x10) RING_SLICES_COPY (1 MiB). A
-   queue that runs out waits for the GPU to pass its oldest slice; the frame
-   pacing summary gives that wait ("other submits waited"). */
-#define RING_SLICES 48
-#define RING_SLICES_SMALL 8
-#define RING_SLICES_COPY 4
+   Only the first queue gets that much, like the scratch memory: games draw
+   on one queue, and the others carry copies and fences, so they get
+   RING_SLICES_SMALL slices (4 MiB), 36 MiB less in all. A queue that runs
+   out waits for the GPU to pass its oldest slice; the frame pacing summary
+   gives that wait ("other submits waited"). */
+#define RING_SLICES 64
+#define RING_SLICES_SMALL 16
+/* With FAST_QUEUES: 12 MiB, 2 MiB, and 1 MiB for the queues made for copies
+   alone (NVN's flag 0x10). */
+#define FAST_SLICES 48
+#define FAST_SLICES_SMALL 8
+#define FAST_SLICES_COPY 4
 #define NVN_QUEUE_COPY_ONLY 0x10u
 #define RING_SLICE (256u << 10)
 #define QB_OLD 8 /* replaced QueueBlock blocks a queue keeps until it closes */
@@ -7121,7 +7137,7 @@ typedef struct {
 typedef struct {
     DkMemBlock ring;
     DkMemBlock c0; /* the queue's graphics bank 0 block (c0_stage) */
-    uint32_t nslices; /* RING_SLICES, RING_SLICES_SMALL or RING_SLICES_COPY */
+    uint32_t nslices; /* RING_SLICES or RING_SLICES_SMALL, with FAST_QUEUES FAST_SLICES* */
     uint32_t slice;
     bool armed[RING_SLICES];
     DkFence fence[RING_SLICES];
@@ -7973,9 +7989,12 @@ static uint32_t queue_init(uint32_t slot, uint32_t flags)
             main_taken = true;
         }
     }
-    r->nslices = !main_taken                    ? RING_SLICES
-                 : (flags & NVN_QUEUE_COPY_ONLY) ? RING_SLICES_COPY
-                                                 : RING_SLICES_SMALL;
+    r->nslices = main_taken ? RING_SLICES_SMALL : RING_SLICES;
+    if (FAST_QUEUES) {
+        r->nslices = !main_taken                    ? FAST_SLICES
+                     : (flags & NVN_QUEUE_COPY_ONLY) ? FAST_SLICES_COPY
+                                                     : FAST_SLICES_SMALL;
+    }
     DkMemBlockMaker mm;
     dkMemBlockMakerDefaults(&mm, g_nvn.dev, r->nslices * RING_SLICE);
     r->ring = memblock_create(&mm);
@@ -8012,7 +8031,9 @@ static uint32_t queue_init(uint32_t slot, uint32_t flags)
     cm.userData = q;
     cm.cbAddMem = cb_add_mem;
     q->cb = r->ring ? dkCmdBufCreate(&cm) : NULL;
-    uint32_t scratch = SMALL_SCRATCH_PER_WARP;
+    uint32_t scratch = FAST_QUEUES ? FAST_SCRATCH_PER_WARP
+                       : main_taken ? SMALL_SCRATCH_PER_WARP
+                                    : g_queue_scratch;
     DkQueueMaker qm;
     dkQueueMakerDefaults(&qm, g_nvn.dev);
     qm.perWarpScratchMemorySize = scratch;
@@ -8021,7 +8042,7 @@ static uint32_t queue_init(uint32_t slot, uint32_t flags)
     if (g_zcull == 2 || (g_zcull == 1 && main_taken)) {
         qm.flags |= DkQueueFlags_DisableZcull;
     }
-    g_gpfifo_big = !main_taken;
+    g_gpfifo_big = !main_taken && FAST_ON(O2N_FAST_LISTS);
     q->q = q->cb ? dkQueueCreate(&qm) : NULL;
     g_gpfifo_big = false;
     q->scratch = q->q ? scratch : 0;
@@ -8032,7 +8053,9 @@ static uint32_t queue_init(uint32_t slot, uint32_t flags)
         O2N_INFO("NVN: deko3d queue %u: scratch 0x%x per warp (%lu KiB), command ring %u KiB%s%s",
                  slot, scratch, (unsigned long)(((uint64_t)scratch * sms * warps) >> 10),
                  r->nslices * RING_SLICE >> 10,
-                 main_taken ? "" : "; more of it for graphics shaders once one needs it",
+                 !FAST_QUEUES ? main_taken ? "; the first queue has scratch for every shader" : ""
+                 : main_taken ? ""
+                              : "; more of it for graphics shaders once one needs it",
                  qm.flags & DkQueueFlags_DisableZcull ? "; no zcull (gpu_zcull)" : "");
     }
     if (!q->q) {
@@ -11236,7 +11259,9 @@ static inline void half_draw(NvnQueueHost *q)
  * A map is a depth texture with layers. What may be in one of its layers is
  * followed from its start (anything) over whole clears (nothing) to draws and
  * copies (something). The value is 0.0 while the fragment stage has a map and
- * all of those it has are empty. */
+ * all of those it has are empty. Without that pack (SUN_ON) nothing is followed
+ * and the value is never sent. */
+#define SUN_ON FAST_ON(O2N_FAST_CODE)
 #define SUN_FLAG 0x540u /* support_buffer.render_scale[72], which no game shader reads */
 #define SUN_MAPS 8u
 static struct {
@@ -11301,7 +11326,7 @@ static inline void sun_bound(uint32_t slot, uint32_t tex)
 /* Something is written to tex other than by a draw. */
 static void sun_written(uint32_t tex)
 {
-    const uint32_t at = sun_map(tex);
+    const uint32_t at = SUN_ON ? sun_map(tex) : 0;
     if (at) {
         g_sun.m[at - 1].drawn = ~0u;
         g_sun.look = true;
@@ -11311,7 +11336,7 @@ static void sun_written(uint32_t tex)
 /* The targets change: is the new one a map, and which of its layers? */
 static void sun_target(const RecRenderTargets *r, uint32_t layers)
 {
-    g_sun.target = r->depth.tex ? sun_map(r->depth.tex) : 0;
+    g_sun.target = SUN_ON && r->depth.tex ? sun_map(r->depth.tex) : 0;
     if (g_sun.target) {
         const uint32_t of = nvn_tex_host(r->depth.tex)->layers;
         const uint32_t from = r->depth.view.set & NVN_VIEW_LAYERS ? r->depth.view.min_layer : 0;
@@ -11519,13 +11544,15 @@ static bool draw_ready(NvnQueueHost *q, uint32_t prim)
         return false;
     }
     compute_order(q);
-    if (g_sun.target) {
-        sun_draw();
+    if (SUN_ON) {
+        if (g_sun.target) {
+            sun_draw();
+        }
+        if (g_sun.look || g_sun.q != q) {
+            sun_send(q);
+        }
+        g_sun.draws[g_sun.sent == 1]++;
     }
-    if (g_sun.look || g_sun.q != q) {
-        sun_send(q);
-    }
-    g_sun.draws[g_sun.sent == 1]++;
     if (__builtin_expect(g_lamp_due, 0)) {
         lamp_note(&q->rs);
     }
@@ -11713,7 +11740,7 @@ static void bind_program(NvnQueueHost *q, const RecProgram *r)
        draws would run with the shaders bound before. */
     const DkShader *sh[NVN_STAGES], *csh = NULL;
     uint32_t n = 0;
-    g_sh_lean_vs = lean_vs(p, mask);
+    g_sh_lean_vs = FAST_ON(O2N_FAST_SHADERS) && lean_vs(p, mask);
     for (uint32_t i = 0; i < p->n; i++) {
         if (mask & (1u << p->sh[i]->dk_stage)) {
             const bool cs = p->sh[i]->dk_stage == DkStage_Compute;
@@ -21151,7 +21178,7 @@ static __attribute__((noinline)) void im_flush(void)
         return;
     }
     const DkShader *sh[2] = {
-        &g_im.vs->ver[0],
+        &g_im.vs->vers->sh[0],
         ver_sh(g_im.ps, ver_pick(g_im.ps, q->scratch, rs->half, g_im.ps_reads))};
     dkCmdBufBindShaders(cb, DkStageFlag_Vertex | DkStageFlag_Fragment, sh, 2);
     im_bind(cb, g_im.vs, DkStage_Vertex);
@@ -21929,7 +21956,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
         if (r->stage < NVN_STAGES) {
             if (op == OP_TEXTURE && r->slot < 32) {
                 const uint32_t tex = handle_tex(false, r->handle);
-                if (r->stage == NVN_STAGE_FRAGMENT) {
+                if (SUN_ON && r->stage == NVN_STAGE_FRAGMENT) {
                     sun_bound(r->slot, tex);
                 }
                 if (tb_on()) {
@@ -29451,12 +29478,14 @@ static void fp_window_log(void)
                       "once (its queue was full), %lu.%lu ms a frame until it did",
                       X10(d * 10 / nf), X10(du * 10 / nf), X10(dd * 10 / nf), X10(di * 10 / nf),
                       SPLIT_INDIRECT, X10(kn * 10 / nf), X10(kt / 1920 / nf));
-        static uint64_t held0;
-        O2N_INFO("frame pacing: early lists: %lu.%lu a frame held back while the GPU had two to do, "
-                 "%lu.%lu sent at once to a GPU without work",
-                 X10((g_split_held - held0) * 10 / nf), X10(g_quick.all * 10 / nf));
-        g_quick.all = 0;
-        held0 = g_split_held;
+        if (FAST_ON(O2N_FAST_LISTS)) {
+            static uint64_t held0;
+            O2N_INFO("frame pacing: early lists: %lu.%lu a frame held back while the GPU had two to "
+                     "do, %lu.%lu sent at once to a GPU without work",
+                     X10((g_split_held - held0) * 10 / nf), X10(g_quick.all * 10 / nf));
+            g_quick.all = 0;
+            held0 = g_split_held;
+        }
         static uint64_t rp0[2][3], prog0[2];
         uint64_t rv[2][3];
         for (uint32_t k = 0; k < 2; k++) {
@@ -29654,7 +29683,8 @@ static void fp_window_log(void)
              "%lu KiB of command memory a frame (rings of %u KiB on the first queue, %u KiB on "
              "the others)",
              X10(po), g_sc_nimg, X10(aq), X10(pw), X10(qp), X10(rw), (unsigned long)cm,
-             RING_SLICES * RING_SLICE >> 10, RING_SLICES_SMALL * RING_SLICE >> 10);
+             (FAST_QUEUES ? FAST_SLICES : RING_SLICES) * RING_SLICE >> 10,
+             (FAST_QUEUES ? FAST_SLICES_SMALL : RING_SLICES_SMALL) * RING_SLICE >> 10);
     O2N_INFO("frame pacing: RomFS reads %lu.%lu ms, reclaim pauses %lu.%lu ms, fps_limit sleep "
              "%lu.%lu ms a frame",
              X10(rf), X10(pz), X10(lm));
